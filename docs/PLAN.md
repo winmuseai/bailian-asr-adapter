@@ -9,7 +9,7 @@
 
 - 把 src/bailian-asr-adapter.py 覆蓋 PC01 同步夾的同名文件
   (G:\Cloud\Apps\open-whisper-script\bailian-asr-adapter.py)
-- 同夾放入 bailian_api_key.txt (值即現行 v1 文件裏的那把百煉 key, 搬家不換值)
+- 同夾放入 .env (一行 DASHSCOPE_API_KEY=<key>, 值即現行 v1 文件裏的那把百煉 key, 搬家不換值)
 - bat, 開機啟動, OpenWhisper 設置一律不動; 同步到位後 PC01 下次開機即跑新版
 - 驗收: 開機後查 8765 端口在聽, OpenWhisper 聽寫一句出字正確
 

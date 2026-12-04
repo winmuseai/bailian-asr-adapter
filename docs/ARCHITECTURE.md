@@ -22,5 +22,5 @@ OpenWhisper 側零改動。
 ## key 外置
 
 load_api_key() 在啟動時解析一次: 環境變量 DASHSCOPE_API_KEY 優先, 其次腳本同目錄
-的 bailian_api_key.txt。兩處都沒有, 主程序打印錯誤並以退出碼 1 結束, 不帶病運行。
-key 文件被 .gitignore 排除, 永不入倉。
+的 .env 文件裏的 DASHSCOPE_API_KEY 一行。兩處都沒有, 主程序打印錯誤並以退出碼 1
+結束, 不帶病運行。.env 被 .gitignore 排除, 永不入倉。

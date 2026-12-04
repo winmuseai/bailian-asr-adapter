@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# bailian-asr-adapter.py  (muse)  v1.0.1
+# bailian-asr-adapter.py  (muse)  v1.0.2
 # ONE single file, ONE backend model. Accepts OpenAI-style POST /v1/audio/transcriptions
 # (what OpenWhispr sends), forwards the audio to Alibaba Bailian (DashScope) ASR through
 # the native API, returns {"text": ...}. Also serves GET /v1/models listing APP_MODEL, so
@@ -12,14 +12,14 @@
 #   BACKEND_MODEL - the model actually called behind the adapter:
 #                   'qwen-audio-3.1-asr-flash' (DashScope native protocol, billed per token).
 #
-# API key (never written in this file), first hit wins:
-#   1. environment variable DASHSCOPE_API_KEY
-#   2. bailian_api_key.txt next to this script (UTF-8, a BOM is tolerated; the file
-#      must hold exactly the key: one line of printable ASCII, nothing else)
-# With neither in place, the script prints a clear error and exits at startup.
+# API key (never written in this file), one source only:
+#   the .env file next to this script, holding a line DASHSCOPE_API_KEY=<key>
+#      (blank lines and # comment lines are ignored; one pair of surrounding
+#      quotes on the value is stripped)
+# With no key there, the script prints a clear error and exits at startup.
 #
 # Deployment: this file lives in the same folder as muse-bailian-asr.bat (the Startup
-# launcher), together with bailian_api_key.txt in that same folder. In OpenWhispr:
+# launcher), together with the .env file in that same folder. In OpenWhispr:
 # Speech-to-Text -> Cloud Providers -> Custom
 #   Endpoint URL: http://127.0.0.1:8765/v1
 #   Model:        qwen3-asr-flash
@@ -37,30 +37,31 @@ APP_MODEL = 'qwen3-asr-flash'              # the only name OpenWhispr ever sees 
 BACKEND_MODEL = 'qwen-audio-3.1-asr-flash'  # the model actually called behind the adapter
 MAX_BODY_BYTES = 20 * 1024 * 1024          # hard cap on one transcription upload
 
-KEY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bailian_api_key.txt')
+ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 
 def load_api_key():
-    key = os.environ.get('DASHSCOPE_API_KEY', '').strip()
-    if key:
-        return key
     try:
-        with open(KEY_FILE, 'r', encoding='utf-8-sig') as f:
-            raw = f.read()
+        with open(ENV_FILE, 'r', encoding='utf-8-sig') as f:
+            lines = f.read().splitlines()
     except FileNotFoundError:
         return ''
     except (OSError, UnicodeDecodeError) as e:
-        print(f'ERROR: could not read API key file {KEY_FILE}: '
+        print(f'ERROR: could not read .env file {ENV_FILE}: '
               f'{type(e).__name__}: {e}', file=sys.stderr, flush=True)
         return ''
-    key = raw.strip()
-    if not key:
-        return ''
-    if not all(33 <= ord(c) <= 126 for c in key):
-        print('ERROR: bailian_api_key.txt must contain exactly one line of printable '
-              'ASCII (the API key, with no spaces and no extra lines).',
-              file=sys.stderr, flush=True)
-        return ''
-    return key
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        name, _, value = line.partition('=')
+        if name.strip() != 'DASHSCOPE_API_KEY':
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1].strip()
+        if value:
+            return value
+    return ''
 
 API_KEY = load_api_key()
 
@@ -202,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(404, 'not found')
             return
         if not API_KEY:
-            self._fail(500, 'no Bailian API key: set DASHSCOPE_API_KEY or put bailian_api_key.txt next to this script')
+            self._fail(500, 'no Bailian API key: the .env file next to this script has no DASHSCOPE_API_KEY line')
             return
         raw_length = self.headers.get('Content-Length')
         if raw_length is None:
@@ -260,8 +261,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not API_KEY:
-        print('ERROR: no Bailian API key found. Set the DASHSCOPE_API_KEY environment '
-              'variable, or save the key into bailian_api_key.txt next to this script.',
+        print('ERROR: no Bailian API key found. Expected a DASHSCOPE_API_KEY '
+              f'line in the .env file at {ENV_FILE}; add it and restart.',
               file=sys.stderr, flush=True)
         sys.exit(1)
     print(f'bailian-asr-adapter listening on http://{HOST}:{PORT}/v1, backend model {BACKEND_MODEL}', flush=True)

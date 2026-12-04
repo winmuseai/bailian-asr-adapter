@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2 - 2026-12-04
+
+- key 加載統一為 .env 格式 (與姊妹項目 tr-openrouter-goldendict-ng 一致):
+  key 只認腳本同目錄 .env 文件裏的 DASHSCOPE_API_KEY 一行 (stdlib 解析,
+  空行與 # 註釋行忽略, 值兩側引號去除); 不讀環境變量, 無第二來源;
+  廢除 bailian_api_key.txt 裸值文件; .env 缺失或無此行時, 啟動錯誤
+  信息寫明 .env 文件路徑
+
 ## 1.0.1 - 2026-12-03
 
 - 修復 AGY 代碼審查 (v1.0.0) 的全部 blocker 與 should-fix:

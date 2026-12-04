@@ -47,35 +47,59 @@ class FakeResponse:
 
 
 class KeyLoadingTests(unittest.TestCase):
-    def test_key_from_file(self):
-        mod = load_module()
-        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as f:
-            f.write('  test-key-from-file\n')
+    def _write_env_file(self, content, binary=False):
+        mode = 'wb' if binary else 'w'
+        with tempfile.NamedTemporaryFile(mode, suffix='.env', delete=False) as f:
+            f.write(content)
             path = f.name
-        try:
-            with mock.patch.object(mod, 'KEY_FILE', path), \
-                 mock.patch.dict(os.environ, {}, clear=True):
-                self.assertEqual(mod.load_api_key(), 'test-key-from-file')
-        finally:
-            os.unlink(path)
+        self.addCleanup(os.unlink, path)
+        return path
 
-    def test_env_beats_file(self):
+    def test_key_from_env_file(self):
         mod = load_module()
-        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as f:
-            f.write('file-key')
-            path = f.name
-        try:
-            with mock.patch.object(mod, 'KEY_FILE', path), \
-                 mock.patch.dict(os.environ, {'DASHSCOPE_API_KEY': 'env-key'}, clear=True):
-                self.assertEqual(mod.load_api_key(), 'env-key')
-        finally:
-            os.unlink(path)
+        path = self._write_env_file('DASHSCOPE_API_KEY=test-key-from-env-file\n')
+        with mock.patch.object(mod, 'ENV_FILE', path), \
+             mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(mod.load_api_key(), 'test-key-from-env-file')
 
-    def test_no_key_returns_empty(self):
+    def test_variable_missing_from_env_file(self):
         mod = load_module()
-        with mock.patch.object(mod, 'KEY_FILE', '/nonexistent/bailian_api_key.txt'), \
+        path = self._write_env_file(
+            'OTHER_KEY=someone-else\n# DASHSCOPE_API_KEY=commented-out\n')
+        with mock.patch.object(mod, 'ENV_FILE', path), \
              mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(mod.load_api_key(), '')
+
+    def test_env_file_absent(self):
+        mod = load_module()
+        with mock.patch.object(mod, 'ENV_FILE', '/nonexistent/.env'), \
+             mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(mod.load_api_key(), '')
+
+    def test_env_var_is_ignored(self):
+        mod = load_module()
+        path = self._write_env_file('DASHSCOPE_API_KEY=test-key-from-env-file\n')
+        with mock.patch.object(mod, 'ENV_FILE', path), \
+             mock.patch.dict(os.environ, {'DASHSCOPE_API_KEY': 'env-key'}, clear=True):
+            self.assertEqual(mod.load_api_key(), 'test-key-from-env-file')
+
+    def test_env_var_alone_is_not_enough(self):
+        mod = load_module()
+        with mock.patch.object(mod, 'ENV_FILE', '/nonexistent/.env'), \
+             mock.patch.dict(os.environ, {'DASHSCOPE_API_KEY': 'env-key'}, clear=True):
+            self.assertEqual(mod.load_api_key(), '')
+
+    def test_comments_blank_lines_and_quotes_tolerated(self):
+        mod = load_module()
+        path = self._write_env_file(
+            b'\xef\xbb\xbf# a comment after a BOM\n'
+            b'\n'
+            b'   \n'
+            b'UNRELATED = something\n'
+            b'  DASHSCOPE_API_KEY = "quoted-key"  \n', binary=True)
+        with mock.patch.object(mod, 'ENV_FILE', path), \
+             mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(mod.load_api_key(), 'quoted-key')
 
     def test_startup_without_key_exits_cleanly(self):
         with tempfile.TemporaryDirectory() as td:
@@ -87,7 +111,7 @@ class KeyLoadingTests(unittest.TestCase):
                                   text=True, env=env, timeout=30)
             self.assertEqual(proc.returncode, 1)
             self.assertIn('DASHSCOPE_API_KEY', proc.stderr)
-            self.assertIn('bailian_api_key.txt', proc.stderr)
+            self.assertIn('.env', proc.stderr)
 
 
 class DriverTests(unittest.TestCase):
@@ -153,20 +177,6 @@ class ShellTests(unittest.TestCase):
                 data = json.loads(r.read().decode('utf-8'))
         self.assertEqual(data['text'], '轉寫結果')
 
-
-
-class BomKeyTests(unittest.TestCase):
-    def test_key_file_with_bom(self):
-        mod = load_module()
-        with tempfile.NamedTemporaryFile('wb', suffix='.txt', delete=False) as f:
-            f.write(b'\xef\xbb\xbfbom-key\n')
-            path = f.name
-        try:
-            with mock.patch.object(mod, 'KEY_FILE', path), \
-                 mock.patch.dict(os.environ, {}, clear=True):
-                self.assertEqual(mod.load_api_key(), 'bom-key')
-        finally:
-            os.unlink(path)
 
 
 class ExtraShellTests(unittest.TestCase):

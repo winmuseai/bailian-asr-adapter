@@ -1,6 +1,6 @@
 [project]
 name = "bailian-asr-adapter"
-version = "1.0.1"
+version = "1.0.2"
 description = "OpenWhisper adapter for Alibaba Bailian (DashScope) ASR, single backend model qwen-audio-3.1-asr-flash"
 requires-python = ">=3.9"
 dependencies = []
